@@ -135,11 +135,15 @@ class HeuristicAgent:
         def power(card: Card) -> int:
             return card_power(card, trump)
 
+        def lead_hold(card: Card) -> float:
+            """The chance that `card` would win if it opened a trick."""
+            return hold_chance(card, unseen, trump, len(view.players) - 1)
+
         status = view.status
         needed = (status.call or 0) - status.tricks_won
         if needed > 0:
             hand = view.own_hand or legal_cards
-            return self._play_to_win(legal_cards, hold, power, hand, needed)
+            return self._play_to_win(legal_cards, hold, power, lead_hold, hand, needed)
         return self._play_to_lose(legal_cards, hold, power)
 
     @staticmethod
@@ -147,11 +151,15 @@ class HeuristicAgent:
         legal_cards: list[Card],
         hold: Callable[[Card], float],
         power: Callable[[Card], int],
+        lead_hold: Callable[[Card], float],
         hand: list[Card],
         needed: int,
     ) -> Card:
         must = needed >= len(hand)
         decent = [card for card in legal_cards if hold(card) >= WIN_THRESHOLD]
+        if decent and needed == 1 and len(hand) > 1:
+            # This is the last trick we want: win with the worst losing card
+            return max(decent, key=lambda card: (lead_hold(card), hold(card)))
         if decent:
             return min(decent, key=power)
         best = max(legal_cards, key=hold)

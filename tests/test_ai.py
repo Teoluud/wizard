@@ -154,11 +154,43 @@ def test_it_calls_the_fair_share_when_it_sees_nothing() -> None:
     assert asyncio.run(HeuristicAgent().ask_call(view, None)) == 2  # 6 / 3 players
 
 
-def test_wanting_a_trick_and_playing_last_it_wins_with_the_cheapest_winner() -> None:
+def test_needing_several_tricks_and_playing_last_it_wins_with_the_cheapest() -> None:
+    hand = [card(RED, 12), card(RED, 10), card(RED, 2)]
+    table = [("B", card(RED, 5)), ("C", card(RED, 9))]
+    view = make_view(hand, table, call=2, tricks_won=0)
+    assert asyncio.run(HeuristicAgent().ask_card(view, hand)) == card(RED, 10)
+
+
+def test_taking_its_last_wanted_trick_it_keeps_the_cards_that_can_lose() -> None:
+    # One more trick is enough and two cards are left to lose with: the 12
+    # wins this one, the 10 and the 2 have a chance to duck the next ones.
     hand = [card(RED, 12), card(RED, 10), card(RED, 2)]
     table = [("B", card(RED, 5)), ("C", card(RED, 9))]
     view = make_view(hand, table, call=1, tricks_won=0)
-    assert asyncio.run(HeuristicAgent().ask_card(view, hand)) == card(RED, 10)
+    assert asyncio.run(HeuristicAgent().ask_card(view, hand)) == card(RED, 12)
+
+
+def test_it_wins_with_the_wizard_when_the_other_card_could_lose_later() -> None:
+    # Round 2, six players, it called 1 with a Wizard and a 9 of trumps. Winning
+    # the first trick with the 9 would force it to win the second with the
+    # Wizard (2 tricks); the Wizard now leaves the 9 a chance to lose.
+    hand: list[Card] = [Wizard(), card(RED, 9)]
+    table: list[tuple[str, Card]] = [
+        ("B", Jester()),
+        ("C", Jester()),
+        ("D", card(YELLOW, 2)),
+        ("E", card(GREEN, 7)),
+        ("F", card(BLUE, 9)),
+    ]
+    view = make_view(
+        hand,
+        table,
+        call=1,
+        tricks_won=0,
+        trump=card(RED, 8),
+        order=("B", "C", "D", "E", "F", "A"),
+    )
+    assert asyncio.run(HeuristicAgent().ask_card(view, hand)) == Wizard()
 
 
 def test_not_wanting_a_trick_it_dumps_its_strongest_sure_loser() -> None:
