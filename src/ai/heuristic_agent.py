@@ -12,6 +12,7 @@ from src.ai.knowledge import (
     trick_chances,
     tricks_distribution,
     unseen_cards,
+    winning_card,
 )
 from src.ai.streak import ZeroStreakWatch
 from src.backend.cards import Card, Color
@@ -24,17 +25,6 @@ from src.backend.view import PlayerView
 WIN_THRESHOLD = 0.55
 # Below this, a trick it needs is considered lost and it saves its good cards.
 GIVE_UP_THRESHOLD = 0.25
-
-
-def _winning_card(table: list[tuple[str, Card]], trump: Color | None) -> Card | None:
-    """The card currently winning the trick, or None if nobody has played."""
-    if not table:
-        return None
-    winner = table[0][1]
-    for _, card in table[1:]:
-        if beats(card, winner, trump):
-            winner = card
-    return winner
 
 
 class HeuristicAgent:
@@ -122,15 +112,8 @@ class HeuristicAgent:
         if len(legal_cards) == 1:
             return legal_cards[0]
         trump = view.trump.color
+        hold = self._hold_chance(view)
         unseen = self.unseen_for(view)
-        opponents_left = len(view.players) - 1 - len(view.table)
-        leader = _winning_card(view.table, trump)
-
-        def hold(card: Card) -> float:
-            """The chance that playing `card` takes the trick."""
-            if leader is not None and not beats(card, leader, trump):
-                return 0.0
-            return hold_chance(card, unseen, trump, opponents_left)
 
         def power(card: Card) -> int:
             return card_power(card, trump)
@@ -145,6 +128,20 @@ class HeuristicAgent:
             hand = view.own_hand or legal_cards
             return self._play_to_win(legal_cards, hold, power, lead_hold, hand, needed)
         return self._play_to_lose(legal_cards, hold, power)
+
+    def _hold_chance(self, view: PlayerView) -> Callable[[Card], float]:
+        """For any card, the chance that playing it now takes the trick."""
+        trump = view.trump.color
+        unseen = self.unseen_for(view)
+        opponents_left = len(view.players) - 1 - len(view.table)
+        leader = winning_card(view.table, trump)
+
+        def hold(card: Card) -> float:
+            if leader is not None and not beats(card, leader, trump):
+                return 0.0
+            return hold_chance(card, unseen, trump, opponents_left)
+
+        return hold
 
     @staticmethod
     def _play_to_win(
