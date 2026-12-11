@@ -25,6 +25,8 @@ from src.backend.view import PlayerView
 WIN_THRESHOLD = 0.55
 # Below this, a trick it needs is considered lost and it saves its good cards.
 GIVE_UP_THRESHOLD = 0.25
+# A card that wins with less than this chance is treated as a sure loser.
+SURE_LOSER = 0.03
 
 
 class HeuristicAgent:
@@ -167,7 +169,9 @@ class HeuristicAgent:
         # Protect our `needed` strongest cards in hand for future tricks;
         # among the rest, dump the strongest card that is guaranteed to lose.
         keepers = sorted(hand, key=power)[-needed:]
-        safe_dumps = [c for c in legal_cards if c not in keepers and hold(c) <= 0.0]
+        safe_dumps = [
+            c for c in legal_cards if c not in keepers and hold(c) <= SURE_LOSER
+        ]
         if safe_dumps:
             return max(safe_dumps, key=power)
         return min(legal_cards, key=power)
@@ -178,7 +182,7 @@ class HeuristicAgent:
         hold: Callable[[Card], float],
         power: Callable[[Card], int],
     ) -> Card:
-        sure_losers = [card for card in legal_cards if hold(card) <= 0.0]
+        sure_losers = [card for card in legal_cards if hold(card) <= SURE_LOSER]
         if sure_losers:
             return max(sure_losers, key=power)  # dump the strongest card that loses.
         return min(legal_cards, key=lambda card: (hold(card), power(card)))
